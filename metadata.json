@@ -7,4 +7,5 @@
   "url": "https://github.com/pipedream/currency-conversion-rate",
   "settings-schema": "org.gnome.shell.extensions.currency-conversion-rate",
   "type": "module"
+  "uuid": "currency-conversion-rate@pipedream.github.com"
 }
