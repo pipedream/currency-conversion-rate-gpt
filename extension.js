@@ -376,7 +376,7 @@ const CurrencyIndicator = GObject.registerClass(
               `Target currency '${target.toUpperCase()}' is no longer supported and was reset.`
           );
           // Ensure we don't set base and target to the same default value
-          const newTarget = defaultCurrency === this._settings.get_string('base-currency') ? 'eur' : defaultCurrency;
+          const newTarget = defaultCurrency === this._settings.get_string('base-currency') ? 'zar' : defaultCurrency;
           this._settings.set_string('target-currency', newTarget);
         }
       }
