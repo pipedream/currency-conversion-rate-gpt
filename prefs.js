@@ -35,77 +35,79 @@ class CurrencyPrefsPage extends Adw.PreferencesPage {
         this._loadCurrencies();
     }
 
-_loadCurrencies() {
-    const filePath = `${this._path}/currencies.min.json`;
-    let data;
+    _loadCurrencies() {
+        const filePath = `${this._extensionPath}/currencies.min.json`;
+        let data;
 
-    try {
-        const file = Gio.File.new_for_path(filePath);
-        const [ok, contents] = file.load_contents(null);
-
-        if (ok) {
-            const decoder = new TextDecoder('utf-8');
-            data = JSON.parse(decoder.decode(contents));
-        } else {
-            throw new Error('Local file not found, fetching from CDN...');
-        }
-    } catch (e) {
-        console.warn(`[CurrencyConverter] ${e}. Fetching latest currencies...`);
         try {
-            // Fetch from CDN as fallback
-            const xhr = new XMLHttpRequest();
-            xhr.open('GET', 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies.min.json', false);
-            xhr.send();
-            if (xhr.status === 200) {
-                data = JSON.parse(xhr.responseText);
-                // Save locally for next time
-                const file = Gio.File.new_for_path(filePath);
-                file.replace_contents(xhr.responseText, null, false, Gio.FileCreateFlags.NONE, null);
+            const file = Gio.File.new_for_path(filePath);
+            const [ok, contents] = file.load_contents(null);
+            if (ok) {
+                const decoder = new TextDecoder('utf-8');
+                data = JSON.parse(decoder.decode(contents));
             } else {
-                throw new Error(`HTTP ${xhr.status}`);
+                throw new Error('Local file not found');
             }
-        } catch (err) {
-            console.error('[CurrencyConverter] Failed to fetch currency list', err);
-            this._baseRow.set_sensitive(false);
-            this._targetRow.set_sensitive(false);
-            this._baseRow.set_subtitle('Failed to load currency list from file.');
-            this._targetRow.set_subtitle('Extension might be broken.');
-            return;
+        } catch (e) {
+            console.warn(`[CurrencyConverter] ${e}. Fetching latest currencies from CDN...`);
+            try {
+                const xhr = new XMLHttpRequest();
+                xhr.open('GET', 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies.min.json', false);
+                xhr.send();
+                if (xhr.status === 200) {
+                    data = JSON.parse(xhr.responseText);
+                    // Save locally for next time
+                    const file = Gio.File.new_for_path(filePath);
+                    file.replace_contents(xhr.responseText, null, false, Gio.FileCreateFlags.NONE, null);
+                } else {
+                    throw new Error(`HTTP ${xhr.status}`);
+                }
+            } catch (err) {
+                console.error('[CurrencyConverter] Failed to fetch currency list', err);
+                this._baseRow.set_sensitive(false);
+                this._targetRow.set_sensitive(false);
+                this._baseRow.set_subtitle('Failed to load currency list.');
+                this._targetRow.set_subtitle('Extension might be broken.');
+                return;
+            }
         }
-    }
 
-    // Populate rows
-    const currencies = Object.keys(data).sort();
-    const model = Gtk.StringList.new(currencies.map(c => c.toUpperCase()));
-    this._baseRow.set_model(model);
-    this._targetRow.set_model(model);
+        // Populate dropdowns
+        const currencies = Object.keys(data).sort();
+        const model = Gtk.StringList.new(currencies.map(c => c.toUpperCase()));
+        this._baseRow.set_model(model);
+        this._targetRow.set_model(model);
 
-    const currentBase = this._settings.get_string('base-currency');
-    const currentTarget = this._settings.get_string('target-currency');
+        const currentBase = this._settings.get_string('base-currency');
+        const currentTarget = this._settings.get_string('target-currency');
 
-    const baseIndex = currencies.indexOf(currentBase.toLowerCase());
-    if (baseIndex >= 0) this._baseRow.set_selected(baseIndex);
+        const baseIndex = currencies.indexOf(currentBase.toLowerCase());
+        if (baseIndex >= 0) this._baseRow.set_selected(baseIndex);
 
-    const targetIndex = currencies.indexOf(currentTarget.toLowerCase());
-    if (targetIndex >= 0) this._targetRow.set_selected(targetIndex);
+        const targetIndex = currencies.indexOf(currentTarget.toLowerCase());
+        if (targetIndex >= 0) this._targetRow.set_selected(targetIndex);
 
-    this._baseRow.connect('notify::selected', () => {
-        const selected = currencies[this._baseRow.get_selected()];
-        if (selected) this._settings.set_string('base-currency', selected);
-    });
-    this._targetRow.connect('notify::selected', () => {
-        const selected = currencies[this._targetRow.get_selected()];
-        if (selected) this._settings.set_string('target-currency', selected);
-    });
+        this._baseRow.connect('notify::selected', () => {
+            const selected = currencies[this._baseRow.get_selected()];
+            if (selected) this._settings.set_string('base-currency', selected);
+        });
+
+        this._targetRow.connect('notify::selected', () => {
+            const selected = currencies[this._targetRow.get_selected()];
+            if (selected) this._settings.set_string('target-currency', selected);
+        });
     }
 });
 
 export default class CurrencyConverterPreferences {
     fillPreferencesWindow(window) {
-        // Use Gio.Settings directly
-        const settings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.currency-conversion-rate' });
-        const page = new CurrencyPrefsPage(settings, window._extensionPath || '');
-        window.add(page);
+        try {
+            const settings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.currency-conversion-rate' });
+            const page = new CurrencyPrefsPage(settings, window._extensionPath || '');
+            window.add(page);
+        } catch (e) {
+            console.error('[CurrencyConverter] Failed to load preferences', e);
+        }
     }
 }
 
