@@ -84,7 +84,7 @@ const LineChart = GObject.registerClass(
           // Label
           cr.setSourceRGBA(0.8, 0.8, 0.8, 1);
           cr.moveTo(5, y + 4);
-          cr.showText(value.toFixed(4));
+          cr.showText(value.toFixed(2));
         }
 
         // Draw vertical grid lines for each date
@@ -296,7 +296,7 @@ const CurrencyIndicator = GObject.registerClass(
             return;
           }
 
-          this.label.set_text(`${base.toUpperCase()}/${target.toUpperCase()}: ${todayRate.toFixed(4)}`);
+          this.label.set_text(`${base.toUpperCase()}/${target.toUpperCase()}: ${todayRate.toFixed(2)}`);
 
           if (yesterdayRate !== undefined) {
             this._updateDifferenceIndicator(todayRate - yesterdayRate);
@@ -386,7 +386,7 @@ const CurrencyIndicator = GObject.registerClass(
           this._differenceIcon.icon_name = 'go-next-symbolic';
           this._differenceIcon.style = 'color: #888; margin-left: 5px;';
         }
-        this._differenceLabel.text = Math.abs(diff).toFixed(4);
+        this._differenceLabel.text = Math.abs(diff).toFixed(2);
       }
 
       destroy() {
