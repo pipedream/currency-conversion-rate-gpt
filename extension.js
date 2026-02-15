@@ -151,30 +151,25 @@ const LineChart = GObject.registerClass(
         }
 
         validData.forEach((point, index) => {
-          const x = padding.left + (index * chartWidth / (validData.length - 1));
+            const x = padding.left + (index * chartWidth / (validData.length - 1));
 
-          // Draw tick marks for all points
-          cr.moveTo(x, height - padding.bottom);
-          cr.lineTo(x, height - padding.bottom + 5);
-          cr.stroke();
+            // Draw tick marks for all points
+            cr.moveTo(x, height - padding.bottom);
+            cr.lineTo(x, height - padding.bottom + 5);
+            cr.stroke();
 
-          // Draw labels for selected indices
-          if (labelIndices.includes(index)) {
-            const dateParts = point.date.split('-');
-            const shortDate = `${dateParts[2]}/${dateParts[1]}`;
+            // Draw labels for selected indices
+            if (labelIndices.includes(index)) {
+                const label = this._formatXAxisLabel(point.date); // <-- use hook
 
-            cr.save();
-
-            // Rotate labels for better fit
-            cr.translate(x, height - padding.bottom + 10);
-            cr.rotate(Math.PI / 6); // 30 degrees
-
-            cr.moveTo(0, 0);
-            cr.showText(shortDate);
-
-            cr.restore();
-          }
+                cr.save();
+                cr.translate(x, height - padding.bottom + 15); // position below axis
+                cr.moveTo(0, 0);
+                cr.showText(label);
+                cr.restore();
+            }
         });
+
 
         // Add a title showing the full date range
         cr.setSourceRGBA(0.9, 0.9, 0.9, 1);
@@ -192,6 +187,12 @@ const LineChart = GObject.registerClass(
       updateData(data) {
         this._data = data;
         this.queue_repaint();
+      }
+      // Optional hook for formatting X-axis labels
+      _formatXAxisLabel(dateStr) {
+          // Default to day/month if not overridden
+          const dateParts = dateStr.split('-');
+          return `${dateParts[2]}/${dateParts[1]}`;
       }
     }
 );
@@ -280,63 +281,81 @@ this.menu.addMenuItem(prefsItem);
       }
 
       async _updateExchangeRate() {
-        try {
-          const base = this._settings.get_string('base-currency');
-          const target = this._settings.get_string('target-currency');
+          try {
+              const base = this._settings.get_string('base-currency');
+              const target = this._settings.get_string('target-currency');
 
-          if (!base || !target) {
-            this.label.set_text('Config Error');
-            return;
+              if (!base || !target) {
+          	this.label.set_text('Config Error');
+          	return;
+              }
+
+              const dates = [];
+              const today = GLib.DateTime.new_now_local();
+
+              // 5 points, ~3 months apart (0, 3, 6, 9, 12 months)
+              const steps = [0, 90, 180, 270, 360];
+              for (let i = 0; i < steps.length; i++) {
+          	const pastDate = today.add_days(-steps[i]);
+          	dates.push(pastDate.format('%Y-%m-%d'));
+              }
+
+              // Fetch data for each date
+              const promises = dates.map(date => {
+          	const url = `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${date}/v1/currencies/${base}.min.json`;
+          	return fetchJSON(this._extension._httpSession, url);
+              });
+
+              const results = await Promise.all(promises);
+
+              // Panel label: show latest rate (today)
+              const todayData = results[0]?.[base];
+              const todayRate = todayData?.[target];
+
+              if (todayRate === undefined) {
+          	this.label.set_text('Not supported yet');
+          	return;
+              }
+
+              this.label.set_text(`${base.toUpperCase()}/${target.toUpperCase()}: ${todayRate.toFixed(2)}`);
+
+              // Optional: difference from last point (3 months ago)
+              const prevRate = results[1]?.[base]?.[target];
+              if (prevRate !== undefined) {
+          	const diff = todayRate - prevRate;
+          	this._updateDifferenceIndicator(diff);
+              } else {
+          	this._differenceIcon.visible = false;
+          	this._differenceLabel.visible = false;
+              }
+
+              // Build historicalRates for the chart
+              const historicalRates = results.map((res, index) => {
+          	const rate = res[base]?.[target];
+          	return {
+          	    date: dates[index],
+          	    rate: rate !== undefined ? parseFloat(rate.toFixed(2)) : null
+          	};
+              }).reverse(); // oldest -> newest
+
+              // Update the line chart
+              this._lineChart.updateData(historicalRates);
+
+              // Customize X-axis labels in LineChart to show "Feb 2026" style
+              this._lineChart._formatXAxisLabel = (dateStr) => {
+          	const dt = GLib.DateTime.new_from_iso8601(dateStr + 'T00:00:00', null);
+          	const monthName = dt.format('%b'); // Jan, Feb, etc.
+          	const year = dt.format('%Y');
+          	return `${monthName} ${year}`;
+              };
+
+          } catch (e) {
+              if (e.message !== 'Request was cancelled.') {
+          	console.error(`[CurrencyConverter] Failed to update rate: ${e}`);
+          	this.label.set_text('Error');
+          	this._lineChart.updateData([]);
+              }
           }
-
-          const dates = [];
-          const today = GLib.DateTime.new_now_local();
-          for (let i = 0; i < 10; i++) {
-            dates.push(today.add_days(-i).format('%Y-%m-%d'));
-          }
-
-          const promises = dates.map(date => {
-            const url = `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${date}/v1/currencies/${base}.min.json`;
-            // Pass the session from the main extension object
-            return fetchJSON(this._extension._httpSession, url);
-          });
-
-          const results = await Promise.all(promises);
-
-          const todayData = results[0]?.[base];
-          const yesterdayData = results[1]?.[base];
-
-          const todayRate = todayData?.[target];
-          const yesterdayRate = yesterdayData?.[target];
-
-          if (todayRate === undefined) {
-            this.label.set_text('Not supported yet');
-            return;
-          }
-
-          this.label.set_text(`${base.toUpperCase()}/${target.toUpperCase()}: ${todayRate.toFixed(2)}`);
-
-          if (yesterdayRate !== undefined) {
-            this._updateDifferenceIndicator(todayRate - yesterdayRate);
-          } else {
-            this._differenceIcon.visible = false;
-            this._differenceLabel.visible = false;
-          }
-
-          const historicalRates = results.map((res, index) => ({
-            date: dates[index],
-            rate: res[base]?.[target],
-          })).reverse();
-
-          this._lineChart.updateData(historicalRates.slice(0, 10));
-        } catch (e) {
-          // Don't log cancellation errors, as they are expected on shutdown
-          if (e.message !== 'Request was cancelled.') {
-            console.error(`[CurrencyConverter] Failed to update rate: ${e}`);
-            this.label.set_text('Error');
-            this._lineChart.updateData([]);
-          }
-        }
       }
 
       async _updateCurrencyList() {
