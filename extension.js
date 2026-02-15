@@ -199,9 +199,14 @@ class CurrencyIndicator extends PanelMenu.Button {
 export default class CurrencyExtension extends Extension {
     enable() {
         this._indicator = new CurrencyIndicator(this);
-        Main.panel.addToStatusArea(this.uuid, this._indicator);
-    }
 
+        Main.panel.addToStatusArea(
+            this.uuid,
+            this._indicator,
+            0,                 // position index
+            'right'            // panel box
+        );
+    }
     disable() {
         this._indicator.destroy();
         this._indicator = null;
