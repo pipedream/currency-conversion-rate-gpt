@@ -259,6 +259,24 @@ const CurrencyIndicator = GObject.registerClass(
         );
 
         this._updateExchangeRate();
+
+    // Preferences menu item
+    const prefsItem = new PopupMenuItem('Preferences');
+    prefsItem.connect('activate', () => {
+    // Open the extension preferences
+    const Gio = imports.gi.Gio;
+    const AppInfo = Gio.AppInfo;
+    const path = `${this._extension.path}/prefs.js`;
+    try {
+        const app = AppInfo.get_default_for_uri(`file://${path}`, false);
+        if (app) app.launch([], null);
+    } catch (e) {
+        Main.notify('Currency Converter', 'Failed to open Preferences.');
+        console.error(e);
+    }
+});
+this.menu.addMenuItem(new PopupSeparatorMenuItem());
+this.menu.addMenuItem(prefsItem);
       }
 
       async _updateExchangeRate() {
