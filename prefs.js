@@ -30,7 +30,7 @@ const CurrencyPrefsPage = GObject.registerClass(
 
             this._targetRow = new Adw.ComboRow({
                 title: 'Target Currency',
-                subtitle: 'E.g. EUR',
+                subtitle: 'E.g. ZAR',
             });
             group.add(this._targetRow);
 
