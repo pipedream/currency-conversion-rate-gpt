@@ -42,25 +42,32 @@ class CurrencyPrefsPage extends Adw.PreferencesPage {
         try {
             const file = Gio.File.new_for_path(filePath);
             const [ok, contents] = file.load_contents(null);
-            if(ok) data = JSON.parse(new TextDecoder('utf-8').decode(contents));
-        } catch (e) {
-            console.warn(`[CurrencyConverter] Local file not found: ${e}`);
+            if (ok) {
+                data = JSON.parse(new TextDecoder('utf-8').decode(contents));
+            }
+        } catch(e) {
+            console.warn(`[CurrencyConverter] Failed to load local currency file: ${e}`);
         }
 
         if (!data) {
+            // Fetch from CDN as fallback
             try {
-                // Fallback: fetch from CDN
                 const xhr = new XMLHttpRequest();
                 xhr.open('GET', 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies.min.json', false);
                 xhr.send();
-                if(xhr.status===200) {
+                if (xhr.status === 200) {
                     data = JSON.parse(xhr.responseText);
-                    // Save locally for next time
-                    const file = Gio.File.new_for_path(filePath);
-                    file.replace_contents(xhr.responseText, null, false, Gio.FileCreateFlags.NONE, null);
-                } else throw new Error(`HTTP ${xhr.status}`);
-            } catch(err) {
-                console.error('[CurrencyConverter] Failed to fetch currencies', err);
+
+                    // Save to local file
+                    try {
+                        const file = Gio.File.new_for_path(filePath);
+                        file.replace_contents(xhr.responseText, null, false, Gio.FileCreateFlags.NONE, null);
+                    } catch (err) {
+                        console.warn(`[CurrencyConverter] Could not save local currency file: ${err}`);
+                    }
+                }
+            } catch (err) {
+                console.error(`[CurrencyConverter] Failed to fetch currency list: ${err}`);
                 this._baseRow.set_sensitive(false);
                 this._targetRow.set_sensitive(false);
                 this._baseRow.set_subtitle('Failed to load currency list.');
@@ -70,27 +77,27 @@ class CurrencyPrefsPage extends Adw.PreferencesPage {
         }
 
         const currencies = Object.keys(data).sort();
-        const model = Gtk.StringList.new(currencies.map(c=>c.toUpperCase()));
+        const model = Gtk.StringList.new(currencies.map(c => c.toUpperCase()));
         this._baseRow.set_model(model);
         this._targetRow.set_model(model);
 
-        const currentBase = this._settings.get_string('base-currency') || 'usd';
-        const currentTarget = this._settings.get_string('target-currency') || 'zar';
+        const currentBase = this._settings.get_string('base-currency');
+        const currentTarget = this._settings.get_string('target-currency');
 
-        const baseIndex = currencies.indexOf(currentBase.toLowerCase());
-        if(baseIndex>=0) this._baseRow.set_selected(baseIndex);
+        const baseIndex = currencies.indexOf(currentBase?.toLowerCase());
+        if (baseIndex >= 0) this._baseRow.set_selected(baseIndex);
 
-        const targetIndex = currencies.indexOf(currentTarget.toLowerCase());
-        if(targetIndex>=0) this._targetRow.set_selected(targetIndex);
+        const targetIndex = currencies.indexOf(currentTarget?.toLowerCase());
+        if (targetIndex >= 0) this._targetRow.set_selected(targetIndex);
 
-        this._baseRow.connect('notify::selected', ()=>{
+        this._baseRow.connect('notify::selected', () => {
             const selected = currencies[this._baseRow.get_selected()];
-            if(selected) this._settings.set_string('base-currency', selected);
+            if (selected) this._settings.set_string('base-currency', selected);
         });
 
-        this._targetRow.connect('notify::selected', ()=>{
+        this._targetRow.connect('notify::selected', () => {
             const selected = currencies[this._targetRow.get_selected()];
-            if(selected) this._settings.set_string('target-currency', selected);
+            if (selected) this._settings.set_string('target-currency', selected);
         });
     }
 });
