@@ -8,7 +8,7 @@
       <description>The currency to convert from</description>
     </key>
     <key name="target-currency" type="s">
-      <default>'EUR'</default>
+      <default>'ZAR'</default>
       <summary>Target Currency</summary>
       <description>The currency to convert to</description>
     </key>
