@@ -416,9 +416,8 @@ export default class CurrencyConverterExtension extends Extension {
   }
 
   disable() {
-    // Call abort() on disable to cancel any pending network requests.
+    // fetchJSON should handle cancellation individually.
     if (this._httpSession) {
-      this._httpSession.abort();
       this._httpSession = null;
     }
 
