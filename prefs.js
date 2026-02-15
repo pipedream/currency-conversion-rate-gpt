@@ -3,7 +3,7 @@ import Adw from 'gi://Adw';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 
-import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+import { ExtensionPreferences } from 'resource:///org/gnome/shell/extensions/prefs.js';
 
 const CurrencyPrefsPage = GObject.registerClass(
     class CurrencyPrefsPage extends Adw.PreferencesPage {

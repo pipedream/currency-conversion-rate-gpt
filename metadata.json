@@ -3,7 +3,8 @@
   "name": "Currency Conversion Rate",
   "description": "Displays real-time currency conversion rates on the GNOME top panel",
   "version": 2,
-  "shell-version": ["45", "46", "47"],
-  "url": "https://github.com/binary-smith/currency-conversion-rate",
-  "settings-schema": "org.gnome.shell.extensions.currency-conversion-rate"
+  "shell-version": ["45", "46", "47", "48"],
+  "url": "https://github.com/pipedream/currency-conversion-rate",
+  "settings-schema": "org.gnome.shell.extensions.currency-conversion-rate",
+  "type": "module"
 }
