@@ -142,9 +142,18 @@ class CurrencyIndicator extends PanelMenu.Button {
     _readCache() {
         try {
             const file = Gio.File.new_for_path(this._cachePath());
-            const [, contents] = file.load_contents(null);
-            return JSON.parse(imports.byteArray.toString(contents));
-        } catch {
+            const [ok, contents] = file.load_contents(null);
+
+            if (!ok)
+                return {};
+
+            const decoder = new TextDecoder();
+            const text = decoder.decode(contents);
+
+            return JSON.parse(text);
+
+        } catch (e) {
+            log(`Cache read error: ${e}`);
             return {};
         }
     }
@@ -200,16 +209,15 @@ export default class CurrencyExtension extends Extension {
     enable() {
         this._indicator = new CurrencyIndicator(this);
 
-        Main.panel.addToStatusArea(
-            this.uuid,
+        Main.panel._rightBox.insert_child_at_index(
             this._indicator,
-            0,                 // position index
-            'right'            // panel box
+            0
         );
     }
     disable() {
-        this._indicator.destroy();
-        this._indicator = null;
+        if (this._indicator) {
+            this._indicator.destroy();
+            this._indicator = null;
+        }
     }
 }
-
