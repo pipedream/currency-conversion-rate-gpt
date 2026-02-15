@@ -6,6 +6,6 @@
   "shell-version": ["45", "46", "47", "48"],
   "url": "https://github.com/pipedream/currency-conversion-rate",
   "settings-schema": "org.gnome.shell.extensions.currency-conversion-rate",
-  "type": "module"
+  "type": "module",
   "uuid": "currency-conversion-rate@pipedream.github.com"
 }
