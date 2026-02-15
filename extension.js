@@ -249,15 +249,6 @@ const CurrencyIndicator = GObject.registerClass(
         updateCurrenciesItem.connect('activate', () => this._updateCurrencyList());
         this.menu.addMenuItem(updateCurrenciesItem);
 
-        // Preferences Item
-        const prefsItem = new PopupMenuItem('Preferences…');
-        prefsItem.connect('activate', () => this._extension.openPreferences());
-        this.menu.addMenuItem(prefsItem);
-
-        this._settingsChangedId = this._settings.connect('changed', () => {
-          this._updateExchangeRate();
-        });
-
         this._timerId = GLib.timeout_add_seconds(
             GLib.PRIORITY_DEFAULT,
             30 * 60, // 30 minutes
