@@ -1,111 +1,63 @@
+'use strict';
+
 import Gtk from 'gi://Gtk';
-import Adw from 'gi://Adw';
-import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 
-const CurrencyPrefsPage = GObject.registerClass(
-class CurrencyPrefsPage extends Adw.PreferencesPage {
-    _init(settings, extensionPath) {
-        super._init({
-            title: 'Currency Settings',
-            icon_name: 'dialog-information-symbolic',
+import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+
+export default class CurrencyPrefs extends ExtensionPreferences {
+
+    fillPreferencesWindow(window) {
+
+        const settings = this.getSettings();
+        const extensionPath = this.path;
+
+        const page = new Gtk.Box({
+            orientation: Gtk.Orientation.VERTICAL,
+            spacing: 12,
+            margin_top: 12,
+            margin_bottom: 12,
+            margin_start: 12,
+            margin_end: 12
         });
 
-        this._settings = settings;
-        this._extensionPath = extensionPath;
+        const baseRow = new Gtk.ComboBoxText();
+        const targetRow = new Gtk.ComboBoxText();
 
-        const group = new Adw.PreferencesGroup({
-            title: 'Currency Selection',
-            description: 'Choose your base and target currencies',
-        });
-        this.add(group);
-
-        this._baseRow = new Adw.ComboRow({
-            title: 'Base Currency',
-            subtitle: 'E.g. USD',
-        });
-        group.add(this._baseRow);
-
-        this._targetRow = new Adw.ComboRow({
-            title: 'Target Currency',
-            subtitle: 'E.g. ZAR',
-        });
-        group.add(this._targetRow);
-
-        this._loadCurrencies();
-    }
-
-    _loadCurrencies() {
-        const filePath = `${this._extensionPath}/currencies.min.json`;
-        let data = null;
+        const filePath = GLib.build_filenamev([extensionPath,'currencies.min.json']);
 
         try {
             const file = Gio.File.new_for_path(filePath);
-            const [ok, contents] = file.load_contents(null);
-            if (ok) {
-                data = JSON.parse(new TextDecoder('utf-8').decode(contents));
-            }
+            const [, contents] = file.load_contents(null);
+            const list = JSON.parse(new TextDecoder().decode(contents));
+
+            list.forEach(c=>{
+                baseRow.append(c.code,c.code);
+                targetRow.append(c.code,c.code);
+            });
+
         } catch(e) {
-            console.warn(`[CurrencyConverter] Failed to load local currency file: ${e}`);
+            baseRow.append('ERR','failed to load currency list');
+            targetRow.append('ERR','extension might be broken');
         }
 
-        if (!data) {
-            // Fetch from CDN as fallback
-            try {
-                const xhr = new XMLHttpRequest();
-                xhr.open('GET', 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies.min.json', false);
-                xhr.send();
-                if (xhr.status === 200) {
-                    data = JSON.parse(xhr.responseText);
+        baseRow.set_active_id(settings.get_string('base-currency'));
+        targetRow.set_active_id(settings.get_string('target-currency'));
 
-                    // Save to local file
-                    try {
-                        const file = Gio.File.new_for_path(filePath);
-                        file.replace_contents(xhr.responseText, null, false, Gio.FileCreateFlags.NONE, null);
-                    } catch (err) {
-                        console.warn(`[CurrencyConverter] Could not save local currency file: ${err}`);
-                    }
-                }
-            } catch (err) {
-                console.error(`[CurrencyConverter] Failed to fetch currency list: ${err}`);
-                this._baseRow.set_sensitive(false);
-                this._targetRow.set_sensitive(false);
-                this._baseRow.set_subtitle('Failed to load currency list.');
-                this._targetRow.set_subtitle('Extension might be broken.');
-                return;
-            }
-        }
-
-        const currencies = Object.keys(data).sort();
-        const model = Gtk.StringList.new(currencies.map(c => c.toUpperCase()));
-        this._baseRow.set_model(model);
-        this._targetRow.set_model(model);
-
-        const currentBase = this._settings.get_string('base-currency');
-        const currentTarget = this._settings.get_string('target-currency');
-
-        const baseIndex = currencies.indexOf(currentBase?.toLowerCase());
-        if (baseIndex >= 0) this._baseRow.set_selected(baseIndex);
-
-        const targetIndex = currencies.indexOf(currentTarget?.toLowerCase());
-        if (targetIndex >= 0) this._targetRow.set_selected(targetIndex);
-
-        this._baseRow.connect('notify::selected', () => {
-            const selected = currencies[this._baseRow.get_selected()];
-            if (selected) this._settings.set_string('base-currency', selected);
+        baseRow.connect('changed', w=>{
+            settings.set_string('base-currency', w.get_active_id());
         });
 
-        this._targetRow.connect('notify::selected', () => {
-            const selected = currencies[this._targetRow.get_selected()];
-            if (selected) this._settings.set_string('target-currency', selected);
+        targetRow.connect('changed', w=>{
+            settings.set_string('target-currency', w.get_active_id());
         });
-    }
-});
 
-export default class CurrencyConverterPreferences {
-    fillPreferencesWindow(window) {
-        const settings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.currency-conversion-rate' });
-        const page = new CurrencyPrefsPage(settings, window._extensionPath || '');
+        page.append(new Gtk.Label({label:'Base Currency'}));
+        page.append(baseRow);
+        page.append(new Gtk.Label({label:'Target Currency'}));
+        page.append(targetRow);
+
         window.add(page);
     }
 }

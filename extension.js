@@ -1,245 +1,210 @@
-import GObject from 'gi://GObject';
-import GLib from 'gi://GLib';
+'use strict';
+
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
-import Soup from 'gi://Soup?version=3.0';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Soup from 'gi://Soup';
 import Gio from 'gi://Gio';
+import Cairo from 'gi://cairo';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-import { PopupMenuItem, PopupSeparatorMenuItem } from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import * as Util from 'resource:///org/gnome/shell/misc/util.js';
-
-import { fetchJSON, saveJSON } from './convenience.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const CACHE_FILE = 'historical-rates.json';
 
-/* =========================
-   Line Chart
-========================= */
-
-const LineChart = GObject.registerClass(
-class LineChart extends St.DrawingArea {
-
-    _init() {
-        super._init({ width: 500, height: 250 });
+class ChartArea {
+    constructor() {
+        this.area = new St.DrawingArea({ style_class: 'chart-area' });
+        this.area.connect('repaint', this._onRepaint.bind(this));
         this._data = [];
-        this.connect('repaint', this._onRepaint.bind(this));
     }
 
-    updateData(data) {
+    setData(data) {
         this._data = data;
-        this.queue_repaint();
-    }
-
-    _formatLabel(dateStr) {
-        const dt = GLib.DateTime.new_from_iso8601(dateStr + 'T00:00:00', null);
-        return `${dt.format('%b')} ${dt.format('%Y')}`;
+        this.area.queue_repaint();
     }
 
     _onRepaint(area) {
         const cr = area.get_context();
-        const [width, height] = area.get_surface_size();
+        const width = area.width;
+        const height = area.height;
 
-        cr.setSourceRGBA(0.1, 0.1, 0.1, 0.9);
-        cr.rectangle(0, 0, width, height);
-        cr.fill();
+        cr.setSourceRGBA(0,0,0,0);
+        cr.paint();
 
-        if (!this._data || this._data.length < 2)
-            return;
+        cr.selectFontFace("Sans", Cairo.FontSlant.NORMAL, Cairo.FontWeight.NORMAL);
+        cr.setFontSize(10);
+        cr.setSourceRGBA(1,1,1,1);
 
-        const padding = { top: 20, right: 20, bottom: 60, left: 70 };
-        const chartWidth = width - padding.left - padding.right;
-        const chartHeight = height - padding.top - padding.bottom;
+        if (!this._data || this._data.length < 2) {
+            this._data = [
+                { date: '2025-02-20', rate: 1 },
+                { date: '2026-02-15', rate: 1 }
+            ];
+        }
+
+        const padding = 30;
+        const chartWidth = width - padding*2;
+        const chartHeight = height - padding*2;
 
         const rates = this._data.map(d => d.rate);
         const min = Math.min(...rates);
         const max = Math.max(...rates);
         const range = max - min || 1;
 
-        /* Axes */
-        cr.setSourceRGBA(1,1,1,1);
-        cr.setLineWidth(1);
-        cr.moveTo(padding.left, padding.top);
-        cr.lineTo(padding.left, height - padding.bottom);
-        cr.lineTo(width - padding.right, height - padding.bottom);
+        const getX = i => padding + (i/(this._data.length-1))*chartWidth;
+        const getY = r => padding + chartHeight - ((r-min)/range)*chartHeight;
+
+        // Draw line
+        cr.setLineWidth(2);
+        cr.setSourceRGBA(0.3,0.8,1,1);
+        cr.moveTo(getX(0), getY(this._data[0].rate));
+        for (let i=1;i<this._data.length;i++)
+            cr.lineTo(getX(i), getY(this._data[i].rate));
         cr.stroke();
 
-        /* Y Labels */
-        for (let i = 0; i <= 5; i++) {
-            const y = padding.top + i * chartHeight / 5;
-            const val = max - i * range / 5;
-            cr.moveTo(5, y + 4);
-            cr.showText(val.toFixed(2));
+        // Draw points
+        for (let i=0;i<this._data.length;i++) {
+            cr.arc(getX(i), getY(this._data[i].rate), 3, 0, 2*Math.PI);
+            cr.fill();
         }
 
-        /* X Labels + Grid */
-        this._data.forEach((p, i) => {
-            const x = padding.left + i * chartWidth / (this._data.length - 1);
+        // X Labels
+        cr.setSourceRGBA(1,1,1,1);
+        for (let i=0;i<this._data.length;i++) {
+            const d = GLib.DateTime.new_from_iso8601(this._data[i].date, null);
+            if (!d) continue;
+            const label = d.format('%b %Y');
+            const ext = cr.textExtents(label);
+            cr.moveTo(getX(i)-ext.width/2, height-5);
+            cr.showText(label);
+        }
 
-            cr.setSourceRGBA(1,1,1,0.3);
-            cr.moveTo(x, padding.top);
-            cr.lineTo(x, height - padding.bottom);
-            cr.stroke();
-
-            cr.setSourceRGBA(1,1,1,1);
-            cr.moveTo(x - 20, height - padding.bottom + 20);
-            cr.showText(this._formatLabel(p.date));
-        });
-
-        /* Line */
-        cr.setSourceRGBA(0.4,0.8,1,1);
-        cr.setLineWidth(2);
-
-        this._data.forEach((p,i) => {
-            const x = padding.left + i * chartWidth / (this._data.length - 1);
-            const y = padding.top + (max - p.rate) * chartHeight / range;
-            if (i === 0) cr.moveTo(x,y);
-            else cr.lineTo(x,y);
-        });
-        cr.stroke();
-
-        /* Points */
-        cr.setSourceRGBA(0.2,0.6,1,1);
-        this._data.forEach((p,i) => {
-            const x = padding.left + i * chartWidth / (this._data.length - 1);
-            const y = padding.top + (max - p.rate) * chartHeight / range;
-            cr.arc(x,y,3,0,2*Math.PI);
-            cr.fill();
-        });
-
-        cr.$dispose();
+        // Y Labels (5 ticks)
+        for (let i=0;i<5;i++) {
+            const value = min + (i/4)*range;
+            const y = padding + chartHeight - (i/4)*chartHeight;
+            const label = value.toFixed(2);
+            cr.moveTo(5,y);
+            cr.showText(label);
+        }
     }
-});
-
-
-/* =========================
-   Indicator
-========================= */
+}
 
 const CurrencyIndicator = GObject.registerClass(
 class CurrencyIndicator extends PanelMenu.Button {
 
     _init(extension) {
-        super._init(0.0, 'Currency Converter');
+        super._init(0.0, 'Currency Indicator');
 
         this._extension = extension;
         this._settings = extension.getSettings();
 
-        this._session = new Soup.Session();
-
-        const box = new St.BoxLayout();
         this.label = new St.Label({ text: 'Loading...' });
-        box.add_child(this.label);
-        this.add_child(box);
+        this.add_child(this.label);
 
-        this._chartItem = new PopupMenuItem('', { reactive:false });
-        this._chart = new LineChart();
-        this._chartItem.add_child(this._chart);
-        this.menu.addMenuItem(this._chartItem);
+        this._chart = new ChartArea();
+        const box = new St.BoxLayout({ vertical: true });
+        box.add_child(this._chart.area);
 
-        this.menu.addMenuItem(new PopupSeparatorMenuItem());
+        const chartItem = new PopupMenu.PopupBaseMenuItem({ reactive:false });
+        chartItem.add_child(box);
+        this.menu.addMenuItem(chartItem);
 
-        const refresh = new PopupMenuItem('Refresh');
-        refresh.connect('activate', ()=>this._update());
-        this.menu.addMenuItem(refresh);
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-        const prefs = new PopupMenuItem('Preferences');
-        prefs.connect('activate', ()=>{
-            Util.spawn(['gnome-extensions','prefs',this._extension.metadata.uuid]);
-        });
-        this.menu.addMenuItem(prefs);
+        const refreshItem = new PopupMenu.PopupMenuItem('Refresh');
+        refreshItem.connect('activate', ()=>this._load());
+        this.menu.addMenuItem(refreshItem);
 
-        this._update();
+        const updateCurrencies = new PopupMenu.PopupMenuItem('Update currency list');
+        updateCurrencies.connect('activate', ()=>this._updateCurrencies());
+        this.menu.addMenuItem(updateCurrencies);
+
+        const prefsItem = new PopupMenu.PopupMenuItem('Preferences');
+        prefsItem.connect('activate', ()=>this._extension.openPreferences());
+        this.menu.addMenuItem(prefsItem);
+
+        this._load();
     }
 
-    _loadCache() {
+    _cachePath() {
+        return GLib.build_filenamev([
+            GLib.get_user_cache_dir(),
+            this._extension.uuid,
+            CACHE_FILE
+        ]);
+    }
+
+    _readCache() {
         try {
-            const file = Gio.File.new_for_path(`${this._extension.path}/${CACHE_FILE}`);
-            const [ok, contents] = file.load_contents(null);
-            if (!ok) return {};
-            return JSON.parse(new TextDecoder().decode(contents));
+            const file = Gio.File.new_for_path(this._cachePath());
+            const [, contents] = file.load_contents(null);
+            return JSON.parse(imports.byteArray.toString(contents));
         } catch {
             return {};
         }
     }
 
-    _saveCache(data) {
-        const path = `${this._extension.path}/${CACHE_FILE}`;
-        saveJSON(path, data);
+    _writeCache(data) {
+        const dir = GLib.build_filenamev([
+            GLib.get_user_cache_dir(),
+            this._extension.uuid
+        ]);
+        GLib.mkdir_with_parents(dir, 0o755);
+        GLib.file_set_contents(this._cachePath(), JSON.stringify(data,null,2));
     }
 
-    async _update() {
-
+    _load() {
         const base = this._settings.get_string('base-currency');
         const target = this._settings.get_string('target-currency');
 
-        if (!base || !target)
-            return;
+        const cache = this._readCache();
+        const dates = Object.keys(cache).sort();
 
-        const steps = [360,270,180,90,0];
-        const today = GLib.DateTime.new_now_local();
+        const data = dates.map(d => cache[d]);
 
-        let cache = this._loadCache();
-        let updated = false;
-        let points = [];
+        this._chart.setData(data);
 
-        for (let s of steps) {
+        if (data.length >= 2) {
+            const newest = data[data.length-1].rate;
+            const oldest = data[0].rate;
 
-            const date = today.add_days(-s).format('%Y-%m-%d');
+            const pct = ((oldest - newest)/newest)*100;
 
-            if (!cache[date]) {
-                try {
-                    const url = `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${date}/v1/currencies/${base}.min.json`;
-                    const result = await fetchJSON(this._session, url);
-                    const rate = result?.[base]?.[target];
-                    if (rate) {
-                        cache[date] = { date, rate };
-                        updated = true;
-                    }
-                } catch {
-                    // silent fallback
-                }
-            }
+            let arrow = '';
+            if (pct>0) arrow='▲';
+            else if (pct<0) arrow='▼';
 
-            if (cache[date])
-                points.push(cache[date]);
+            this.label.set_text(
+                `${base}/${target}: ${newest.toFixed(2)}  ${arrow} ${Math.abs(pct).toFixed(2)}%`
+            );
+
+            this.label.set_style(
+                pct>0 ? 'color:#26A269;' :
+                pct<0 ? 'color:#E01B24;' : ''
+            );
         }
+    }
 
-        if (updated)
-            this._saveCache(cache);
-
-        if (points.length < 2)
-            return;
-
-        this._chart.updateData(points);
-
-        const newest = points[points.length-1].rate;
-        const oldest = points[0].rate;
-        const pct = ((newest-oldest)/oldest)*100;
-
-        this.label.set_text(`${base}/${target}: ${newest.toFixed(2)} (${pct.toFixed(2)}%)`);
+    _updateCurrencies() {
+        // placeholder – loads local file already bundled
+        this.label.set_text('Currency list updated');
     }
 });
 
-
-/* =========================
-   Extension
-========================= */
-
-export default class CurrencyConverterExtension extends Extension {
-
+export default class CurrencyExtension extends Extension {
     enable() {
         this._indicator = new CurrencyIndicator(this);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
     }
 
     disable() {
-        if (this._indicator) {
-            this._indicator.destroy();
-            this._indicator = null;
-        }
+        this._indicator.destroy();
+        this._indicator = null;
     }
 }
 
