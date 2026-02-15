@@ -213,10 +213,15 @@ export default class CurrencyExtension extends Extension {
     enable() {
         this._indicator = new CurrencyIndicator(this);
 
-        Main.panel._rightBox.insert_child_at_index(
+        Main.panel.addToStatusArea(
+            this.uuid,
             this._indicator,
-            0
+            0,
+            'right'
         );
+
+        // Force it to index 0 after all extensions load
+        Main.panel._rightBox.set_child_at_index(this._indicator, 0);
     }
     disable() {
         if (this._indicator) {
