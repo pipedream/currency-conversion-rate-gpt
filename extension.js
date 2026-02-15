@@ -168,36 +168,40 @@ class CurrencyIndicator extends PanelMenu.Button {
     }
 
     _load() {
-        const base = this._settings.get_string('base-currency');
-        const target = this._settings.get_string('target-currency');
+       const base = this._settings.get_string('base-currency');
+       const target = this._settings.get_string('target-currency');
 
-        const cache = this._readCache();
-        const dates = Object.keys(cache).sort();
+       const cache = this._readCache();
+       const dates = Object.keys(cache).sort();
+       const data = dates.map(d => cache[d]);
 
-        const data = dates.map(d => cache[d]);
+       this._chart.setData(data);
 
-        this._chart.setData(data);
+       if (data.length < 2) {
+           this.label.set_text(`${base}/${target}: no data`);
+           return;
+       }
 
-        if (data.length >= 2) {
-            const newest = data[data.length-1].rate;
-            const oldest = data[0].rate;
+       const newest = data[data.length-1].rate;
+       const oldest = data[0].rate;
 
-            const pct = ((oldest - newest)/newest)*100;
+       const pct = ((oldest - newest)/newest)*100;
 
-            let arrow = '';
-            if (pct>0) arrow='▲';
-            else if (pct<0) arrow='▼';
+       let arrow = '';
+       if (pct > 0) arrow = '▲';
+       else if (pct < 0) arrow = '▼';
 
-            this.label.set_text(
-                `${base}/${target}: ${newest.toFixed(2)}  ${arrow} ${Math.abs(pct).toFixed(2)}%`
-            );
+       this.label.set_text(
+           `${base}/${target}: ${newest.toFixed(2)}  ${arrow} ${Math.abs(pct).toFixed(2)}%`
+       );
 
-            this.label.set_style(
-                pct>0 ? 'color:#26A269;' :
-                pct<0 ? 'color:#E01B24;' : ''
-            );
-        }
+       this.label.set_style(
+           pct > 0 ? 'color:#26A269;' :
+           pct < 0 ? 'color:#E01B24;' : ''
+       );
     }
+
+
 
     _updateCurrencies() {
         // placeholder – loads local file already bundled
